@@ -99,7 +99,9 @@ it locally (Copilot token, GPG/identity setup, retry loops). Quick map:
 - [src/system_prompt.md](actions/bump-rock/src/system_prompt.md) — the LLM
   system prompt, loaded verbatim by `generate.py`.
 - [src/tox_runner.py](actions/bump-rock/src/tox_runner.py) — `tox -e <env>`
-  subprocess wrapper with per-env timeouts and log-tail capture.
+  subprocess wrapper with log-tail capture; on failure it appends an
+  excerpt (error lines + tail) of the new rockcraft log file, since
+  `rockcraft pack` itself hides the apt/build errors.
 - [src/run.py](actions/bump-rock/src/run.py) — sanity attempt loop
   (generate → tox → retry-with-feedback, capped at `MAX_SANITY_ATTEMPTS`).
 - [src/bump_rock.py](actions/bump-rock/src/bump_rock.py) — argparse CLI

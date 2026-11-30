@@ -2,6 +2,7 @@
 # See LICENSE file for licensing details.
 """Tests for the tox runner wrapper."""
 
+import os
 from unittest.mock import MagicMock, patch
 
 from src import tox_runner
@@ -57,6 +58,57 @@ def test_subprocess_runner_nonzero(tmp_path):
     assert result.returncode == 1
     assert "boom" in result.log_tail
     assert "err" in result.log_tail
+
+
+def _write_rockcraft_log(log_dir, name, lines):
+    log_dir.mkdir(parents=True, exist_ok=True)
+    path = log_dir / name
+    path.write_text("".join(f":: 2026-11-26 13:58:32.257 {line}\n" for line in lines))
+    return path
+
+
+def test_subprocess_runner_appends_new_rockcraft_log_on_failure(tmp_path):
+    log_dir = tmp_path / "logs"
+    stale = _write_rockcraft_log(log_dir, "rockcraft-old.log", ["E: stale failure"])
+    os.utime(stale, (0, 0))
+
+    def popen(*args, **kwargs):
+        _write_rockcraft_log(
+            log_dir,
+            "rockcraft-new.log",
+            [
+                "Get:1 liberror-perl",
+                "E: Unable to locate package python3.9-venv",
+                *[f"line {i}" for i in range(150)],
+            ],
+        )
+        return _fake_popen(["Failed to run the build script for part 'x'.\n"], returncode=1)
+
+    with patch("subprocess.Popen", side_effect=popen):
+        result = tox_runner.SubprocessToxRunner(rockcraft_log_dir=log_dir).run(
+            "pack", cwd=tmp_path
+        )
+
+    tail = result.log_tail
+    assert "rockcraft log excerpt (rockcraft-new.log)" in tail
+    assert "\nE: Unable to locate package python3.9-venv\n" in tail  # timestamp stripped
+    assert "liberror-perl" not in tail
+    assert "stale failure" not in tail
+    assert "line 149" in tail and "line 49" not in tail
+
+
+def test_subprocess_runner_skips_rockcraft_log_on_success(tmp_path):
+    log_dir = tmp_path / "logs"
+
+    def popen(*args, **kwargs):
+        _write_rockcraft_log(log_dir, "rockcraft-new.log", ["E: something"])
+        return _fake_popen(["ok\n"], returncode=0)
+
+    with patch("subprocess.Popen", side_effect=popen):
+        result = tox_runner.SubprocessToxRunner(rockcraft_log_dir=log_dir).run(
+            "pack", cwd=tmp_path
+        )
+    assert result.log_tail == "ok"
 
 
 def test_subprocess_runner_streams_to_stderr(tmp_path, capsys):

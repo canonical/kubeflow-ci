@@ -164,7 +164,11 @@ A `run` has two nested retry loops:
   attempt asks the LLM for an updated `rockcraft.yaml`, then runs
   `tox -e pack`, `tox -e export-to-docker` and `tox -e sanity` on it. If tox
   fails, the next sanity attempt starts a fresh LLM conversation that
-  includes the YAML and tox log tail of every earlier attempt.
+  includes the YAML and tox log tail of every earlier attempt. When a
+  failing env wrote a rockcraft log (`$XDG_STATE_HOME/rockcraft/log/`,
+  default `~/.local/state/rockcraft/log/`), the tail also gets its error
+  lines and its last 100 lines, because `rockcraft pack` hides the apt or
+  build errors.
 - **LLM attempts** (`--max-retries`, default 2 extra). Inside one sanity
   attempt, every LLM answer is checked automatically *before* tox runs: it
   must be valid YAML, keep `name`, set `version` and the header URLs to the

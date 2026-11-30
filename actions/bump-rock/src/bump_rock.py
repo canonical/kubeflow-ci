@@ -35,6 +35,7 @@ from . import git_ops as git_ops_mod
 from . import llm as llm_mod
 from . import pr as pr_mod
 from . import repair as repair_mod
+from . import resolve as resolve_mod
 from . import rockcraft
 from . import run as run_mod
 from .errors import BumpRockError
@@ -130,6 +131,34 @@ def _reviewers(values: List[str] | None) -> List[str]:
     return out
 
 
+def _upstream_arg(value: str) -> List[resolve_mod.UpstreamOverride]:
+    """argparse type for `--upstream`: fail fast on malformed specs."""
+    try:
+        return resolve_mod.parse_overrides([value])
+    except BumpRockError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def _upstream(
+    values: List[List[resolve_mod.UpstreamOverride]] | None,
+) -> List[resolve_mod.UpstreamOverride]:
+    """Flatten repeated `--upstream` values."""
+    return [o for group in values or [] for o in group]
+
+
+def _add_upstream_arg(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--upstream",
+        type=_upstream_arg,
+        action="append",
+        metavar="FROM=TO",
+        help="Where an upstream Dockerfile lives at the target version, when the "
+        "default lookup can't find it. FROM: org/repo or a header URL. TO: a "
+        "GitHub blob URL (used verbatim), org/repo, org/repo@ref or @ref. "
+        "Repeatable, or comma-separated.",
+    )
+
+
 def _llm_spec(value: str) -> str:
     """argparse type for `--llm`: fail fast on bad specs, fill in the default model."""
     try:
@@ -177,12 +206,14 @@ def cmd_validate_urls(args: argparse.Namespace) -> int:
     token = _github_token_from_env()
     timeout = args.timeout
 
+    resolver = resolve_mod.Resolver(
+        session, token=token, timeout=timeout, overrides=_upstream(args.upstream)
+    )
     results = []
     overall_ok = True
     for old_ref in old_refs:
-        new_ref = old_ref.with_ref(args.target_version)
         old_res = repair_mod.validate_or_repair(old_ref, session, timeout=timeout, token=token)
-        new_res = repair_mod.validate_or_repair(new_ref, session, timeout=timeout, token=token)
+        new_res = resolver.resolve_new(old_res.ref if old_res.ok else old_ref, args.target_version)
         if not (old_res.ok and new_res.ok):
             overall_ok = False
         results.append(
@@ -205,6 +236,8 @@ def _validation_payload(result: repair_mod.ValidationResult) -> dict:
         payload["repaired_from"] = result.repaired_from.blob_url()
     if result.candidates:
         payload["candidates"] = [c.blob_url() for c in result.candidates]
+    if result.notes:
+        payload["notes"] = result.notes
     if result.error:
         payload["error"] = result.error
     return payload
@@ -220,7 +253,14 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     out_dir = Path(args.out)
 
     written: List[dict] = []
-    resolved_pairs = _resolve_pairs(old_refs, args.target_version, session, args.timeout, token)
+    resolved_pairs = _resolve_pairs(
+        old_refs,
+        args.target_version,
+        session,
+        args.timeout,
+        token,
+        _upstream(args.upstream),
+    )
     for old_res, new_res in resolved_pairs:
         pair = fetch_mod.fetch_pair(old_res.ref, new_res.ref, session, timeout=args.timeout)
         paths = fetch_mod.write_pair_to_disk(pair, out_dir)
@@ -243,8 +283,9 @@ def _resolve_pairs(
     session: requests.Session,
     timeout: int,
     token: str | None,
+    overrides: List[resolve_mod.UpstreamOverride],
 ) -> List[Tuple[repair_mod.ValidationResult, repair_mod.ValidationResult]]:
-    """Validate-or-repair both old and new refs for each parsed URL.
+    """Validate-or-repair each old ref and resolve its new counterpart.
 
     Returns the per-URL pair of `ValidationResult`s so callers can inspect
     whether either side was repaired (for the PR body's Reviewer follow-ups
@@ -253,20 +294,18 @@ def _resolve_pairs(
     Raises BumpRockError if any ref cannot be resolved into a single, working
     URL — the caller surfaces that as a non-zero exit.
     """
+    resolver = resolve_mod.Resolver(session, token=token, timeout=timeout, overrides=overrides)
     resolved: List[Tuple[repair_mod.ValidationResult, repair_mod.ValidationResult]] = []
     for old_ref in old_refs:
-        new_ref_target = old_ref.with_ref(target_version)
         old_res = repair_mod.validate_or_repair(old_ref, session, timeout=timeout, token=token)
-        new_res = repair_mod.validate_or_repair(
-            new_ref_target, session, timeout=timeout, token=token
-        )
         if not old_res.ok:
             raise BumpRockError(
                 f"cannot resolve old upstream URL {old_ref.blob_url()}: {old_res.error}"
             )
+        new_res = resolver.resolve_new(old_res.ref, target_version)
         if not new_res.ok:
             raise BumpRockError(
-                f"cannot resolve new upstream URL {new_ref_target.blob_url()}: " f"{new_res.error}"
+                f"cannot resolve new upstream URL {new_res.ref.blob_url()}: {new_res.error}"
             )
         resolved.append((old_res, new_res))
     return resolved
@@ -287,7 +326,14 @@ def cmd_generate(args: argparse.Namespace) -> int:
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    resolved_pairs = _resolve_pairs(old_refs, args.target_version, session, args.timeout, token)
+    resolved_pairs = _resolve_pairs(
+        old_refs,
+        args.target_version,
+        session,
+        args.timeout,
+        token,
+        _upstream(args.upstream),
+    )
     fetched: List[fetch_mod.DockerfilePair] = []
     for old_res, new_res in resolved_pairs:
         pair = fetch_mod.fetch_pair(old_res.ref, new_res.ref, session, timeout=args.timeout)
@@ -342,7 +388,14 @@ def cmd_run(args: argparse.Namespace) -> int:
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    resolved_pairs = _resolve_pairs(old_refs, args.target_version, session, args.timeout, token)
+    resolved_pairs = _resolve_pairs(
+        old_refs,
+        args.target_version,
+        session,
+        args.timeout,
+        token,
+        _upstream(args.upstream),
+    )
     fetched: List[fetch_mod.DockerfilePair] = []
     for old_res, new_res in resolved_pairs:
         pair = fetch_mod.fetch_pair(old_res.ref, new_res.ref, session, timeout=args.timeout)
@@ -633,6 +686,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_val.add_argument("rock_dir", help="Path to the rock folder.")
     p_val.add_argument("--target-version", required=True, help="New upstream version.")
     p_val.add_argument("--timeout", type=int, default=30, help="HTTP timeout (s).")
+    _add_upstream_arg(p_val)
     p_val.set_defaults(func=cmd_validate_urls)
 
     p_fetch = sub.add_parser(
@@ -643,6 +697,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_fetch.add_argument("--target-version", required=True, help="New upstream version.")
     p_fetch.add_argument("--out", required=True, help="Output directory.")
     p_fetch.add_argument("--timeout", type=int, default=30, help="HTTP timeout (s).")
+    _add_upstream_arg(p_fetch)
     p_fetch.set_defaults(func=cmd_fetch)
 
     p_gen = sub.add_parser(
@@ -680,6 +735,7 @@ def build_parser() -> argparse.ArgumentParser:
         "read it from a file (@@ for a literal leading @).",
     )
     p_gen.add_argument("--timeout", type=int, default=30, help="HTTP timeout (s).")
+    _add_upstream_arg(p_gen)
     p_gen.set_defaults(func=cmd_generate)
 
     p_run = sub.add_parser(
@@ -736,6 +792,7 @@ def build_parser() -> argparse.ArgumentParser:
         "read it from a file (@@ for a literal leading @).",
     )
     p_run.add_argument("--timeout", type=int, default=30, help="HTTP timeout (s).")
+    _add_upstream_arg(p_run)
     p_run.set_defaults(func=cmd_run)
 
     p_pr = sub.add_parser(

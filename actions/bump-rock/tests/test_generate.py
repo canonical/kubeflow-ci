@@ -13,8 +13,8 @@ from src.urls import UpstreamRef
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
-PMML_OLD = UpstreamRef(org="k", repo="k", ref="v0.17.0", path="python/pmml.Dockerfile")
-PMML_NEW = UpstreamRef(org="k", repo="k", ref="v0.18.0", path="python/pmml.Dockerfile")
+PMML_OLD = UpstreamRef(org="kserve", repo="kserve", ref="v0.17.0", path="python/pmml.Dockerfile")
+PMML_NEW = UpstreamRef(org="kserve", repo="kserve", ref="v0.18.0", path="python/pmml.Dockerfile")
 
 
 def _make_pair():
@@ -301,3 +301,14 @@ def test_generate_retries_when_change_is_unlisted():
     feedback = client.calls[1]["messages"][-1].content
     assert "not listed in any <change> block" in feedback
     assert "+ license: MIT" in feedback
+
+
+def test_validate_output_requires_resolved_url_when_it_differs():
+    doc = rockcraft.load(FIXTURES / "happy")
+    moved = UpstreamRef(org="neworg", repo="kserve", ref="v0.18.0", path="python/pmml.Dockerfile")
+    pair = DockerfilePair(old_ref=PMML_OLD, new_ref=moved, old_text="", new_text="")
+    naive = _bumped_yaml()
+    errors = generate.validate_output(naive, doc, "v0.18.0", [pair])
+    assert any("must be one of the new upstream URLs" in e for e in errors)
+    good = naive.replace("github.com/kserve/kserve", "github.com/neworg/kserve")
+    assert generate.validate_output(good, doc, "v0.18.0", [pair]) == []

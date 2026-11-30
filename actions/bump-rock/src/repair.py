@@ -14,7 +14,7 @@ re-validating it by HTTP fetch.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 import requests
@@ -38,6 +38,8 @@ class ValidationResult:
     repaired_from: Optional[UpstreamRef] = None
     candidates: Optional[List[UpstreamRef]] = None
     error: Optional[str] = None
+    # How the ref was resolved when it differs from the naive URL.
+    notes: List[str] = field(default_factory=list)
 
     @property
     def was_repaired(self) -> bool:

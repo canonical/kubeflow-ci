@@ -48,6 +48,10 @@ class UpstreamRef:
         """Return a copy of this ref pointing at a different git ref."""
         return replace(self, ref=new_ref)
 
+    def with_path(self, new_path: str) -> "UpstreamRef":
+        """Return a copy of this ref pointing at a different file."""
+        return replace(self, path=new_path)
+
     @property
     def basename(self) -> str:
         """The trailing filename component of `path` (e.g. `Dockerfile`)."""

@@ -275,9 +275,9 @@ def validate_output(  # noqa: C901
 ) -> List[str]:
     """Return a list of validator error messages. Empty list = passing.
 
-    Header URLs must keep their count, reference exactly `target_version`,
-    and point at a file the rock was already based on or one of the
-    resolved new refs in `pairs` (which may carry a repaired path).
+    Header URLs must keep their count and either be one of the resolved new
+    refs in `pairs` (which may differ in repo, ref or path) or reference
+    exactly `target_version` at a file the rock was already based on.
     """
     errors: List[str] = []
 
@@ -313,11 +313,21 @@ def validate_output(  # noqa: C901
 
     known_files = {(r.org, r.repo, r.path) for r in _safe_parse(original.based_on_urls)}
     known_files |= {(p.new_ref.org, p.new_ref.repo, p.new_ref.path) for p in pairs}
+    resolved = {p.new_ref for p in pairs}
     for url in new_urls:
         try:
             ref = parse(url)
         except BumpRockError as exc:
             errors.append(str(exc))
+            continue
+        if ref in resolved:
+            continue
+        if resolved:
+            errors.append(
+                f"`# Based on` URL must be one of the new upstream URLs ("
+                + ", ".join(sorted(r.blob_url() for r in resolved))
+                + f"), got {url}"
+            )
             continue
         if ref.ref != target_version:
             errors.append(

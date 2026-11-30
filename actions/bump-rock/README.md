@@ -113,7 +113,10 @@ cd <path-to-kubeflow-ci>/actions/bump-rock
 # 1. Inspect the rock (no network, no LLM).
 python -m src.bump_rock parse "$ROCK"
 
-# 2. Check the old and new upstream Dockerfile URLs resolve.
+# 2. Check the old and new upstream Dockerfile URLs resolve. Repo renames, tag
+#    spelling (v prefix) and moved files are followed automatically; anything
+#    else fails with a hint for --upstream. Uses the GitHub API; set
+#    GITHUB_TOKEN=$(gh auth token) to avoid the 60 requests/hour anonymous limit.
 python -m src.bump_rock validate-urls "$ROCK" --target-version 2.18.0
 
 # 3. Generate only: one sanity attempt, no rockcraft pack. Fast prompt iteration.
@@ -148,6 +151,12 @@ a clean `main` for `open-pr`. Useful `run` flags:
   file (`@@` escapes a literal leading `@`). If the rock folder has an `AGENTS.md`, it is
   always added to the prompt, and `--context` comes after it. Both are
   advisory: the system-prompt rules still win.
+- `--upstream FROM=TO` (also on `validate-urls`, `fetch`, `generate`):
+  where an upstream Dockerfile lives at the target version, for when the
+  automatic lookup can't work it out. FROM is `org/repo` (every Dockerfile
+  from that repo) or a header URL (only that one). TO is `org/repo`,
+  `org/repo@ref`, `@ref`, or a blob URL, which is used as is. Repeatable, or
+  comma-separated. Example: `--upstream kubeflow/kubeflow=kubeflow/notebooks`.
 - `--allow-sanity-failure`: exit with status 0 even when the run did not
   succeed, i.e. no sanity attempt passed tox, or the LLM never produced an
   answer that passed the automatic checks. The last generated

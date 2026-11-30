@@ -84,6 +84,10 @@ it locally (Copilot token, GPG/identity setup, retry loops). Quick map:
 - [src/urls.py](actions/bump-rock/src/urls.py) — GitHub blob/raw URL model.
 - [src/repair.py](actions/bump-rock/src/repair.py) — validate URLs, bounded
   repair on 404 via one GitHub tree listing.
+- [src/resolve.py](actions/bump-rock/src/resolve.py) — find each Dockerfile
+  at the target version: `--upstream` overrides, repo renames, tag
+  with or without a leading `v`, moved files (compare-API renames, then
+  basename + content similarity). Deviations become PR reviewer notes.
 - [src/fetch.py](actions/bump-rock/src/fetch.py) — download old/new
   Dockerfile pair; `retrying_session()` retries connection errors, 429
   and 5xx.
@@ -149,6 +153,9 @@ exposes the pipeline as a `workflow_dispatch` action with inputs:
   attempt when the automatic checks reject the answer; total = `1 + this`)
 - `context` (free text — rock-specific guidance for the LLM, passed as
   `--context`; a rock folder's `AGENTS.md`, if present, is always included)
+- `upstream` (comma-separated `FROM=TO`, passed as `--upstream`; tells the
+  tool where upstream Dockerfiles live when they moved to another repo, or
+  when one layer tracks a different project/version)
 - `reviewers` (comma-separated users or `org/team`s to request a review
   from, passed as `--reviewer`; default `canonical/mlops`, empty for none)
 - `branch` (optional PR branch, passed as `--branch`; default

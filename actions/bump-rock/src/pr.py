@@ -78,6 +78,7 @@ def build_metadata(
                 "new_repaired_from": (
                     new_res.repaired_from.blob_url() if new_res.repaired_from else None
                 ),
+                "new_resolution_notes": list(new_res.notes),
             }
         )
     return {
@@ -288,7 +289,7 @@ def _details_block(summary: str, content: str, lang: str = "") -> List[str]:
 def _reviewer_follow_ups(based_on: List[dict], reviewer_notes: List[dict]) -> List[str]:
     """Lines for the Needs reviewer attention section. Empty list = omitted.
 
-    Covers the model's reviewer notes and auto-repaired `# Based on` URLs.
+    Covers the model's reviewer notes and repaired or re-resolved `# Based on` URLs.
     """
     lines: List[str] = []
     for note in reviewer_notes:
@@ -307,10 +308,13 @@ def _reviewer_follow_ups(based_on: List[dict], reviewer_notes: List[dict]) -> Li
             lines.append(f"  - now: {entry['old_url']}")
         if entry.get("new_repaired_from"):
             lines.append(
-                f"- `# Based on` URL{suffix} (new) was auto-repaired during " f"this run."
+                f"- `# Based on` URL{suffix} (new) is not the old URL at the new ref; "
+                "check it is the right upstream file."
             )
-            lines.append(f"  - was: {entry['new_repaired_from']}")
-            lines.append(f"  - now: {entry['new_url']}")
+            lines.append(f"  - expected: {entry['new_repaired_from']}")
+            lines.append(f"  - used: {entry['new_url']}")
+            for note in entry.get("new_resolution_notes") or []:
+                lines.append(f"  - {note}")
     if lines and lines[-1]:
         lines.append("")
     return lines

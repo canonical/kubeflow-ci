@@ -51,6 +51,11 @@ on:
         required: false
         type: string
         default: ""
+      upstream:
+        description: "Where upstream Dockerfiles live at the target version, when they moved (e.g. kubeflow/kubeflow=kubeflow/notebooks). Comma-separated FROM=TO: FROM is org/repo or a header URL; TO is a blob URL, org/repo, org/repo@ref or @ref."
+        required: false
+        type: string
+        default: ""
       reviewers:
         description: "Comma-separated users or org/teams to request a PR review from. Empty for none."
         required: false
@@ -150,6 +155,7 @@ jobs:
           # Inline only: a leading @ is escaped below so the input can't make
           # the CLI read a runner file (e.g. one holding the tokens) into the prompt.
           BUMP_ROCK_CONTEXT: ${{ inputs.context }}
+          BUMP_ROCK_UPSTREAM: ${{ inputs.upstream }}
         run: |
           SKIP_FLAG=""
           if [ "${{ inputs.skip_sanity }}" = "true" ]; then
@@ -171,6 +177,7 @@ jobs:
                 --max-sanity-attempts "${{ inputs.max_sanity_attempts }}" \
                 --max-retries "${{ inputs.max_llm_retries }}" \
                 --context "${BUMP_ROCK_CONTEXT/#@/@@}" \
+                ${BUMP_ROCK_UPSTREAM:+--upstream "${BUMP_ROCK_UPSTREAM}"} \
                 --allow-sanity-failure \
                 $SKIP_FLAG
 

@@ -138,7 +138,7 @@ def test_pr_body_labels_multiple_dockerfiles_by_path_without_hash_numbers():
     assert re.search(r"#\d", body) is None
     assert "- `base/Dockerfile`: [`v0.17.0`]" in body
     assert "<summary><code>python/pmml.Dockerfile</code> diff</summary>" in body
-    assert "URL for `base/Dockerfile` (new) was auto-repaired" in body
+    assert "URL for `base/Dockerfile` (new) is not the old URL at the new ref" in body
 
 
 def test_pr_body_skip_tox_notes_it():

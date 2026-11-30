@@ -13,8 +13,8 @@ from src.urls import UpstreamRef
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
-OLD = UpstreamRef(org="k", repo="k", ref="v0.17.0", path="python/pmml.Dockerfile")
-NEW = UpstreamRef(org="k", repo="k", ref="v0.18.0", path="python/pmml.Dockerfile")
+OLD = UpstreamRef(org="kserve", repo="kserve", ref="v0.17.0", path="python/pmml.Dockerfile")
+NEW = UpstreamRef(org="kserve", repo="kserve", ref="v0.18.0", path="python/pmml.Dockerfile")
 PAIR = DockerfilePair(old_ref=OLD, new_ref=NEW, old_text="FROM old", new_text="FROM new")
 
 

@@ -58,7 +58,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" \
 Each LLM call counts against that account's Copilot **premium requests**,
 and model thinking (`--reasoning-effort`, default `high`) makes calls more
 expensive. A `run` makes at most `max_sanity_attempts × (1 + max_retries)`
-calls, which is 9 with the defaults (see *How a run retries*).
+calls, which is 15 with the defaults (see *How a run retries*).
 
 To use OpenRouter instead, export `OPENROUTER_API_KEY` and pass
 `--llm openrouter/<vendor>/<model>`.
@@ -160,7 +160,7 @@ a clean `main` for `open-pr`. Useful `run` flags:
 
 A `run` has two nested retry loops:
 
-- **Sanity attempts** (`--max-sanity-attempts`, default 3). One sanity
+- **Sanity attempts** (`--max-sanity-attempts`, default 5). One sanity
   attempt asks the LLM for an updated `rockcraft.yaml`, then runs
   `tox -e pack`, `tox -e export-to-docker` and `tox -e sanity` on it. If tox
   fails, the next sanity attempt starts a fresh LLM conversation that

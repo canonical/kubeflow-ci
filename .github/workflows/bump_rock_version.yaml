@@ -40,7 +40,7 @@ on:
         description: "How many times to generate a rockcraft.yaml and run tox pack/sanity on it. After a failed attempt, the tox log is sent to the LLM for the next one."
         required: false
         type: string
-        default: "3"
+        default: "5"
       max_llm_retries:
         description: "Within one sanity attempt, how many extra times to ask the LLM when its answer fails the automatic checks run before tox (valid YAML, version updated, every changed line explained). The check errors are sent back to the LLM. LLM calls per attempt = 1 + this value."
         required: false

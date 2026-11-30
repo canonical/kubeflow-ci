@@ -142,7 +142,7 @@ exposes the pipeline as a `workflow_dispatch` action with inputs:
   also works)
 - `dry_run` (boolean — prints the PR body preview without pushing)
 - `skip_sanity` (boolean — bypass `rockcraft pack` + sanity on the runner)
-- `max_sanity_attempts` (default `3` — sanity attempts: generate + tox)
+- `max_sanity_attempts` (default `5` — sanity attempts: generate + tox)
 - `max_llm_retries` (default `2` — extra LLM attempts within a sanity
   attempt when the automatic checks reject the answer; total = `1 + this`)
 - `context` (free text — rock-specific guidance for the LLM, passed as

@@ -25,7 +25,7 @@ from .fetch import DockerfilePair
 from .llm import LLMClient
 from .rockcraft import RockcraftDoc
 
-MAX_SANITY_ATTEMPTS = 3
+MAX_SANITY_ATTEMPTS = 5
 
 log = logging.getLogger("bump-rock.run")
 

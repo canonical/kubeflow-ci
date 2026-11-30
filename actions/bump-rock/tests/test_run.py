@@ -140,6 +140,7 @@ def test_run_gives_up_after_max_attempts(tmp_path):
         target_version="v0.18.0",
         work_dir=work_dir,
         runner=stub,
+        max_sanity_attempts=3,
     )
     assert result.ok is False
     assert len(result.attempts) == 3

@@ -128,44 +128,41 @@ Rules — follow them all:
         `EXPOSE`, `apt-get upgrade`, and apt list cleanup.
   - Preserve every other comment, the YAML structure, indentation style,
     and any project-specific patches the Dockerfile diff does not affect.
-  - `base:` matches the Debian release of upstream's final (runtime)
-    stage — the last `FROM` — as closely as possible. Ignore build
-    stages (e.g. a `golang:*-bookworm` builder). Mapping:
-      - Debian 11 `bullseye` -> `ubuntu@20.04`
-      - Debian 12 `bookworm` -> `ubuntu@22.04`
-      - Debian 13 `trixie`   -> `ubuntu@24.04`
-    Tags without a codename (`debian:stable`, `debian:stable-slim`,
-    `python:3.11-slim`, ...) currently mean `trixie`.
-  - If something the rock needs is not in the Ubuntu archive of that base
-    (most often upstream's Python minor version, e.g. `python:3.13` on a
-    base whose archive has another Python), resolve it in this order:
-      1. Bump `base:` to the next LTS whose archive has it.
-      2. Only if no supported LTS archive has it, and it is a Python
-         version, install it from the deadsnakes PPA on the Debian-matched
-         base (or the closest LTS if that base is no longer supported).
-         Add this top-level key if the rock does not have it yet (right
-         before `parts:`)
-             package-repositories:
-               - type: apt
-                 ppa: deadsnakes/ppa
-                 priority: always
-         and use the versioned packages (`python3.13`, `python3.13-venv`,
-         `python3.13-dev`, ...) and interpreter (`python3.13 -m pip`,
-         `python3.13 -m venv`, ...) everywhere the rock installs or calls
-         Python. Explain in an `other` reviewer note why the archive could
-         not be used.
-    If the rock already uses deadsnakes and the archive of its (possibly
-    new) base now provides the needed version, switch to the archive
-    packages and drop `package-repositories` if nothing else needs it.
+  - `base:` targets the latest Ubuntu LTS, `ubuntu@26.04`, whatever
+    Debian (or other) release upstream's image uses; do not map upstream's
+    `FROM` to an Ubuntu release. If the rock sets `build-base:`, keep it
+    equal to `base:`. Fall back to an older LTS only as described below.
+  - Python: if the base's archive does not have the Python minor version
+    upstream uses (e.g. `python:3.11-slim`), install that version from the
+    deadsnakes PPA instead of changing the base. Add this top-level key if
+    the rock does not have it yet (right before `parts:`)
+        package-repositories:
+          - type: apt
+            ppa: deadsnakes/ppa
+            priority: always
+    and use the versioned packages (`python3.11`, `python3.11-venv`,
+    `python3.11-dev`, ...) and interpreter (`python3.11 -m pip`,
+    `python3.11 -m venv`, ...) everywhere the rock installs or calls
+    Python. If the base's archive does provide that version, use the
+    archive packages and drop deadsnakes and `package-repositories` if
+    nothing else needs them.
+  - Other packages missing on the base: first look for the package's name
+    on that Ubuntu release (renamed, split, merged or versioned packages,
+    e.g. `libssl1.1` -> `libssl3t64`, `python3-distutils` gone, `t64`
+    suffixes on 24.04+) and use it. Only if a previous sanity attempt below
+    shows the build still failing on that base because of a missing
+    package, go back ONE LTS (`ubuntu@26.04` -> `ubuntu@24.04` ->
+    `ubuntu@22.04`), revisit the package names and the Python rule for
+    that release, and try again. Never skip an LTS, never go back because
+    of a failure unrelated to package availability, and never move to a
+    newer base than one a prior attempt already gave up on.
   - When `base:` changes, also fix packages whose names or availability
-    differ on the new release (e.g. there is no `python3.12-distutils`),
-    and list the base change in a <change> block whose reason names the
-    upstream image. Every `base:` change MUST also get an `other` reviewer
-    note that states the upstream image and its Debian release, why this
-    base was chosen (Debian match, or the missing package that forced a
-    newer one), whether upstream's release changed in this bump or the
-    rock was already behind it, and any runtime behaviour on the new base
-    the sanity tests would not catch.
+    differ on the new release, and list the base change in a <change>
+    block. Every `base:` change MUST also get an `other` reviewer note
+    that states the base chosen, and, if it is not `ubuntu@26.04`, which
+    missing package(s) forced the fallback (with the failing attempt), plus
+    any runtime behaviour on the new base the sanity tests would not
+    catch.
   - Obsolete `build-packages`: remove every `build-packages` entry the
     updated rock no longer needs — because upstream dropped it, or because
     it only served something this bump removed or replaced (e.g.

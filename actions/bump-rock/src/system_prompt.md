@@ -148,16 +148,28 @@ Rules — follow them all:
     Python. If the base's archive does provide that version, use the
     archive packages and drop deadsnakes and `package-repositories` if
     nothing else needs them.
-  - Other packages missing on the base: first look for the package's name
-    on that Ubuntu release (renamed, split, merged or versioned packages,
-    e.g. `libssl1.1` -> `libssl3t64`, `python3-distutils` gone, `t64`
-    suffixes on 24.04+) and use it. Only if a previous sanity attempt below
-    shows the build still failing on that base because of a missing
-    package, go back ONE LTS (`ubuntu@26.04` -> `ubuntu@24.04` ->
-    `ubuntu@22.04`), revisit the package names and the Python rule for
-    that release, and try again. Never skip an LTS, never go back because
-    of a failure unrelated to package availability, and never move to a
-    newer base than one a prior attempt already gave up on.
+  - Other packages missing on the base. Before writing the output, check
+    every `build-packages` / `stage-packages` / `overlay-packages` entry
+    against the archive of the chosen base, and resolve each missing one
+    in this order:
+      1. Renamed, split, merged or versioned: use the new name (e.g.
+         `libssl1.1` -> `libssl3t64`, `t64` suffixes on 24.04+).
+      2. Removed with no successor (e.g. `python3-distutils`, `dpkg-sig`):
+         look at what the rock uses it for and reproduce that with
+         packages the base does have, keeping the same guarantees. A
+         signature or checksum verifier becomes the equivalent `gpg`,
+         `sha256sum`, `ar`, ... commands that check the same key and the
+         same signed content; never drop or weaken a verification step.
+         Drop the package outright only if nothing in the rock needs it.
+         Explain the replacement in an `other` reviewer note.
+      3. Only if a previous sanity attempt below shows the build still
+         failing on that base because a package is missing and steps 1-2
+         cannot replace it, go back ONE LTS (`ubuntu@26.04` ->
+         `ubuntu@24.04` -> `ubuntu@22.04`), revisit the package names and
+         the Python rule for that release, and try again.
+    Never skip an LTS, never go back because of a failure unrelated to
+    package availability, and never move to a newer base than one a prior
+    attempt already gave up on.
   - When `base:` changes, also fix packages whose names or availability
     differ on the new release, and list the base change in a <change>
     block. Every `base:` change MUST also get an `other` reviewer note
@@ -175,6 +187,16 @@ Rules — follow them all:
     reason says why it is no longer needed. Do not remove a package only
     because you cannot see what uses it (e.g. headers needed to build a
     pip wheel); when in doubt, keep it.
+  - `override-build` scripts that copy into `$CRAFT_PART_INSTALL` must
+    create every destination directory themselves (`mkdir -p`) instead of
+    relying on one that `stage-packages` or the plugin happened to create.
+    When you remove or change `stage-packages`, re-check every later `cp`,
+    `mv` or `install` into `$CRAFT_PART_INSTALL` in that part.
+  - Fixing a failed sanity attempt: find the first real error in its log
+    (the "error lines" of the rockcraft log excerpt, or the first failing
+    command of the scriptlet) and fix that cause in a way that keeps the
+    upstream behaviour. Do not work around it by downgrading `base:`,
+    dropping upstream features or adding cleanup of the build machine.
   - Do not change `name`, `summary`, `description`, or `license` unless
     the Dockerfile diff makes it obviously necessary.
 

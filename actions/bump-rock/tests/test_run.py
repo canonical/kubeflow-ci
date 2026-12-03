@@ -61,6 +61,9 @@ class _SequenceRunner:
         self.invocations = 0
         self.envs_seen = []
 
+    def clean(self, *, cwd):
+        self.envs_seen.append("clean")
+
     def run(self, env, *, cwd):
         self.envs_seen.append(env)
         ok = self.sequence.pop(0)

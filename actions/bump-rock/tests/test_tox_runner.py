@@ -127,6 +127,9 @@ class _StubRunner:
         self.outcomes = outcomes
         self.calls = []
 
+    def clean(self, *, cwd):
+        self.calls.append({"env": "clean", "cwd": cwd})
+
     def run(self, env, *, cwd):
         self.calls.append({"env": env, "cwd": cwd})
         outcome = self.outcomes.pop(0)
@@ -143,6 +146,7 @@ def test_run_sanity_pipeline_stops_on_first_failure(tmp_path):
     results = tox_runner.run_sanity_pipeline(tmp_path, runner=stub)
     assert [r.env for r in results] == ["pack", "export-to-docker"]
     assert [r.ok for r in results] == [True, False]
+    assert [c["env"] for c in stub.calls] == ["clean", "pack", "export-to-docker"]
 
 
 def test_run_sanity_pipeline_all_pass(tmp_path):
@@ -163,3 +167,15 @@ def test_first_failure_returns_first():
 def test_first_failure_returns_none_when_all_pass():
     results = [tox_runner.TestResult(env="pack", ok=True, returncode=0, log_tail="")]
     assert tox_runner.first_failure(results) is None
+
+
+def test_subprocess_runner_clean_is_best_effort(tmp_path, monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    failed = MagicMock(returncode=1, stdout="no instance")
+    with patch("subprocess.run", return_value=failed) as run_mock:
+        tox_runner.SubprocessToxRunner().clean(cwd=tmp_path)
+    assert run_mock.call_args.args[0] == ["rockcraft", "clean"]
+    assert run_mock.call_args.kwargs["cwd"] == str(tmp_path)
+    assert "GH_TOKEN" not in run_mock.call_args.kwargs["env"]
+    with patch("subprocess.run", side_effect=FileNotFoundError("rockcraft")):
+        tox_runner.SubprocessToxRunner().clean(cwd=tmp_path)

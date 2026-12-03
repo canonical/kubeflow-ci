@@ -88,6 +88,8 @@ class ToxRunner(Protocol):
 
     def run(self, env: str, *, cwd: Path) -> TestResult: ...
 
+    def clean(self, *, cwd: Path) -> None: ...
+
 
 class SubprocessToxRunner:
     """The real tox runner: shells out to `tox -e <env>`.
@@ -101,6 +103,33 @@ class SubprocessToxRunner:
 
     def __init__(self, rockcraft_log_dir: Optional[Path] = None):
         self.rockcraft_log_dir = rockcraft_log_dir or default_rockcraft_log_dir()
+
+    def clean(self, *, cwd: Path) -> None:
+        """Run `rockcraft clean` so the next pack starts from a fresh build instance.
+
+        rockcraft reuses the build instance of a project directory, and with it
+        files a previous attempt's scriptlets left outside the part dirs (e.g.
+        `/opt/conda`). Best-effort: a failure is logged, not raised.
+        """
+        log.info("running `rockcraft clean` (cwd=%s)", cwd)
+        try:
+            proc = subprocess.run(
+                ["rockcraft", "clean"],
+                cwd=str(cwd),
+                env=scrubbed_env(),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+        except OSError as exc:
+            log.warning("  -> `rockcraft clean` could not run: %s", exc)
+            return
+        if proc.returncode != 0:
+            log.warning(
+                "  -> `rockcraft clean` failed rc=%d: %s",
+                proc.returncode,
+                _tail_text(proc.stdout or "", 20),
+            )
 
     def run(self, env: str, *, cwd: Path) -> TestResult:
         log.info("starting `tox -e %s` (cwd=%s)", env, cwd)
@@ -204,11 +233,14 @@ def run_sanity_pipeline(
 ) -> List[TestResult]:
     """Run the sanity-test pipeline against `rock_dir`.
 
-    Returns the list of TestResult objects, stopping at the first failure
-    so the caller can feed the failing log back to the LLM.
+    Starts with `runner.clean` so every attempt builds from scratch. Returns
+    the list of TestResult objects, stopping at the first failure so the
+    caller can feed the failing log back to the LLM.
     """
     runner = runner or SubprocessToxRunner()
     envs = envs or DEFAULT_SANITY_PIPELINE
+
+    runner.clean(cwd=rock_dir)
 
     results: List[TestResult] = []
     for env in envs:

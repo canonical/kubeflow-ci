@@ -171,7 +171,8 @@ A `run` has two nested retry loops:
 
 - **Sanity attempts** (`--max-sanity-attempts`, default 5). One sanity
   attempt asks the LLM for an updated `rockcraft.yaml`, then runs
-  `tox -e pack`, `tox -e export-to-docker` and `tox -e sanity` on it. If tox
+  `rockcraft clean` (a fresh build instance, nothing left over from the
+  previous attempt), `tox -e pack`, `tox -e export-to-docker` and `tox -e sanity` on it. If tox
   fails, the next sanity attempt starts a fresh LLM conversation that
   includes the YAML and tox log tail of every earlier attempt. When a
   failing env wrote a rockcraft log (`$XDG_STATE_HOME/rockcraft/log/`,

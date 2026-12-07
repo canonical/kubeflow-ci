@@ -13,7 +13,7 @@ SPEC = importlib.util.spec_from_file_location(
 workflow = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(workflow)
 
-BRANCH = "KF-1234-upgrade-kfp-api-2.15.0-to-2.16.0"
+BRANCH = "KF-1234-upgrade-my-component-2.15.0-to-2.16.0"
 
 
 def run(repo, *args):
@@ -40,7 +40,9 @@ def repo(tmp_path):
 @pytest.fixture
 def ready(repo):
     """A state that passes publish-check on a prepared upgrade branch."""
-    state = workflow.new_state(repo, "KF-1234", "kfp-api", "2.15.0", "2.16.0", "main", "origin")
+    state = workflow.new_state(
+        repo, "KF-1234", "my-component", "2.15.0", "2.16.0", "main", "origin"
+    )
     run(repo, "switch", "-q", "-c", BRANCH)
     (repo / "src" / "charm.py").write_text("new\n")
     (repo / "tests").mkdir()
@@ -55,20 +57,20 @@ def ready(repo):
         {"round": 1, "fingerprint": print_, "status": "PASS", "findings": []}
     ]
     state["user_confirmed"] = True
-    state["summary"] = "Upgrade kfp-api."
+    state["summary"] = "Upgrade my-component."
     state["changes"] = [{"area": "Images", "summary": "Use upstream 2.16.0 image."}]
     state["release_notes"] = [{"summary": "No behavior changes.", "url": "https://x"}]
     return state
 
 
 def test_branch_name_uses_jira_prefix_and_rejects_invented_keys():
-    assert workflow.branch_name("KF-1234", "KFP API", "2.15.0", "2.16.0") == (
-        "KF-1234-upgrade-kfp-api-2.15.0-to-2.16.0"
+    assert workflow.branch_name("KF-1234", "My Component", "2.15.0", "2.16.0") == (
+        "KF-1234-upgrade-my-component-2.15.0-to-2.16.0"
     )
     with pytest.raises(ValueError, match="Jira"):
-        workflow.branch_name("KF-XXXX", "kfp-api", "2.15.0", "2.16.0")
+        workflow.branch_name("KF-XXXX", "my-component", "2.15.0", "2.16.0")
     with pytest.raises(ValueError, match="version"):
-        workflow.branch_name("KF-1", "kfp-api", "2.15.0", "2.16 rc")
+        workflow.branch_name("KF-1", "my-component", "2.15.0", "2.16 rc")
 
 
 def test_branch_name_supports_other_jira_projects_and_no_ticket():
@@ -177,7 +179,7 @@ def test_branch_name_cli_without_identifier(capsys):
 
 
 def test_fallback_branch_passes_publish_check(repo, ready):
-    branch = "feat-upgrade-kfp-api-2.15.0-to-2.16.0"
+    branch = "feat-upgrade-my-component-2.15.0-to-2.16.0"
     run(repo, "switch", "-q", "-c", branch)
     ready["jira_key"] = None
     ready["branch"] = branch
@@ -188,10 +190,10 @@ def test_fallback_branch_passes_publish_check(repo, ready):
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
-        ("git@github.com:canonical/kfp-operators.git", "canonical/kfp-operators"),
-        ("https://github.com/me/kfp-operators", "me/kfp-operators"),
-        ("ssh://git@github.com/me/kfp-operators.git", "me/kfp-operators"),
-        ("https://gitlab.com/me/kfp-operators.git", None),
+        ("git@github.com:canonical/charm-operator.git", "canonical/charm-operator"),
+        ("https://github.com/me/charm-operator", "me/charm-operator"),
+        ("ssh://git@github.com/me/charm-operator.git", "me/charm-operator"),
+        ("https://gitlab.com/me/charm-operator.git", None),
     ],
 )
 def test_github_remote_parsing(url, expected):
@@ -235,10 +237,12 @@ def test_preflight_blocks_unknown_remote_and_base(repo):
 
 
 def test_new_state_defaults_pr_to_upstream_and_commit_convention(repo):
-    state = workflow.new_state(repo, "KF-1234", "kfp-api", "2.15.0", "2.16.0", "main", "origin")
+    state = workflow.new_state(
+        repo, "KF-1234", "my-component", "2.15.0", "2.16.0", "main", "origin"
+    )
     assert state["pr"]["repo"] == "canonical/charm"
     assert state["push"]["head_repo"] == "me/charm"
-    assert state["commit_message"] == "feat: upgrade kfp-api to 2.16.0"
+    assert state["commit_message"] == "feat: upgrade my-component to 2.16.0"
 
 
 def test_publish_check_ready_then_blocks_after_unvalidated_edit(repo, ready):
@@ -461,10 +465,10 @@ def test_manifest_diff_cli_writes_files_and_records_state(ready, tmp_path):
     state = json.loads(state_path.read_text())
     names = [Path(path).name for path in state["manifest_diff"]["files"]]
     assert names == [
-        "kfp-api-2.15.0-to-2.16.0-crds.diff",
-        "kfp-api-2.15.0-to-2.16.0-resources.diff",
+        "my-component-2.15.0-to-2.16.0-crds.diff",
+        "my-component-2.15.0-to-2.16.0-resources.diff",
     ]
-    assert "--- kfp-api 2.15.0" in (run_dir / names[0]).read_text()
+    assert "--- my-component 2.15.0" in (run_dir / names[0]).read_text()
     new.write_text(CRD + "---\n" + DEPLOYMENT.format(tag="v2"))
     assert workflow.main([*args, "--new", str(new)]) == 0
     state = json.loads(state_path.read_text())
@@ -620,14 +624,14 @@ def test_pr_body_is_the_fixed_four_section_template(ready):
 
 
 def test_init_run_refuses_target_and_overwrite(repo, tmp_path, capsys):
-    args = ["--repo", str(repo), "--jira", "KF-1", "--component", "kfp-api"]
+    args = ["--repo", str(repo), "--jira", "KF-1", "--component", "my-component"]
     args += ["--old", "1", "--new", "2", "--base", "main"]
     with pytest.raises(ValueError, match="outside"):
         workflow.main(["init-run", "--run-dir", str(repo / "run"), *args])
     run_dir = tmp_path / "runs" / "one"
     assert workflow.main(["init-run", "--run-dir", str(run_dir), *args]) == 0
     state = json.loads((run_dir / "state.json").read_text())
-    assert state["branch"] == "KF-1-upgrade-kfp-api-1-to-2"
+    assert state["branch"] == "KF-1-upgrade-my-component-1-to-2"
     with pytest.raises(FileExistsError):
         workflow.main(["init-run", "--run-dir", str(run_dir), *args])
 

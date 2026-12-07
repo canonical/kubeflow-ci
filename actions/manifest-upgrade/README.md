@@ -1,9 +1,8 @@
 # Manifest Upgrade
 
 A self-contained skill and toolset for evidence-driven updates of Charmed Kubeflow components
-against upstream releases. The skill, agents, comparison core and workflow
-guardrails are component-independent; KFP Operators was only the first test
-target.
+against upstream releases. The skill, agents, comparison tool and workflow
+guardrails are component-independent.
 
 Current status: deterministic evidence collection plus a planning and implementation
 skill with specialist agent definitions. The deterministic tool does not edit
@@ -13,9 +12,7 @@ recommendations, implement on an upgrade branch of the target
 repository, run an implement/review loop, summarize and check in with the user,
 then open a GitHub draft PR after one explicit authorization. It never patches
 the updater or skill directory. Machine-generated evidence stays internal;
-reports and exported manifests are produced only on request. The optional
-`audit-api`/`upgrade-api` commands are a prototype adapter for the KFP API charm
-only; the skill does not depend on them.
+reports and exported manifests are produced only on request.
 
 ## Repository Boundary
 
@@ -32,7 +29,7 @@ workspace/
     agents/manifest-upgrade-planner.agent.md
     agents/manifest-upgrade-implementer.agent.md
     agents/manifest-upgrade-reviewer.agent.md
-    src/manifest_audit.py           # evidence collection and comparison
+    src/manifest_audit.py           # generic rendered-manifest comparison
     src/upgrade_workflow.py         # Git/PR guardrails, run state, PR body
     tests/test_manifest_audit.py
     tests/test_upgrade_workflow.py
@@ -42,10 +39,10 @@ workspace/
 
 All updater tooling, future skills, agent definitions, policy, and run artifacts
 belong in this project. Do not install updater configuration into target repos.
-The audit requires an explicit `--repo` and rejects output paths inside either
-source checkout. Run artifacts belong under this project's ignored `runs/`.
-These path checks are safeguards, not an operating-system sandbox: Kustomize
-still processes external input, so use trusted sources or an isolated runner.
+Run artifacts belong under this project's ignored `runs/`, and `init-run`
+rejects run directories inside the target. These checks are safeguards, not an
+operating-system sandbox: Kustomize still processes external input, so use
+trusted sources or an isolated runner.
 
 ## Architecture
 
@@ -74,25 +71,20 @@ branch; do not use the updater/skill directory or a separate worktree for
 implementation. Always inspect the target's status and preserve pre-existing
 changes. Never modify a target silently.
 
-Implemented today: generic field-level resource comparison, an optional
-prototype KFP API adapter, provenance recording, upstream change reports, a chat-first skill
+Implemented today: generic field-level resource comparison, split CRD and
+other-resource diffs, a chat-first skill
 with a prompt-driven implement/review loop and draft-PR publishing, read-only
 planner/reviewer agents, an implementer agent, a fail-closed approval helper,
 and deterministic Git/PR guardrails with a resumable run-state file.
-Not yet implemented: generic component adapters, a deterministic coordinator
+Not yet implemented: a deterministic coordinator
 that drives the loop and retry limits, deterministic patch
 generation/application, or trusted CI-result ingestion. Agent instructions
 guide reasoning; they are not a deterministic workflow engine or a patch sandbox.
 
-To support another component, add an explicit adapter describing pinned upstream
-build inputs, local ownership mappings, intentional exclusions, image provenance,
-and required validation variants. Unknown mappings remain unresolved; do not
-copy KFP assumptions into a supposedly generic adapter.
-
 ## Test the Tool
 
-Prerequisites: Python 3.10+ with venv support. Git and Kustomize are additionally
-required for the real upstream audit. From this project's root:
+Prerequisites: Python 3.10+ with venv support. Git, Kustomize (or Helm) and
+the `gh` CLI are additionally required for real upgrade runs. From this project's root:
 
 ```sh
 python3 -m venv .venv
@@ -123,136 +115,13 @@ Every changed object starts unresolved. Inputs must be rendered YAML, not Jinja.
 The skill then compares the charm's current templates, configuration, images,
 command/Pebble layer and RBAC with the new render to find pre-existing drift.
 
-## Optional Adapter: KFP API (Prototype)
-
-This adapter is specific to the `kfp-api` charm and is kept as an example of
-adding charm-side comparisons for one component. The skill uses it only when
-upgrading that exact component; other components use the generic comparison.
-
-### Compare KFP API With Pipelines 2.16
-
-Use an existing clean upstream checkout, or clone one outside this repository:
-
-```sh
-git clone --depth 1 --branch 2.16.0 https://github.com/kubeflow/pipelines.git ../pipelines-2.16
-git -C ../pipelines-2.16 rev-parse HEAD
-git -C ../kfp-operators branch --show-current
-tox -e manifest-audit
-.tox/manifest-audit/bin/python src/manifest_audit.py audit-api \
-  --repo ../kfp-operators \
-  --upstream ../pipelines-2.16 \
-  --upstream-commit e4ebca310f404dac306e16bc880de12bbbf63b95 \
-  --output runs/kfp-api-2.16
-```
-
-The external KFP checkout should already be on `track/2.16`; the updater does not
-switch branches. Run the commands from this project's root. The tool records the
-target branch, commit, worktree status, and hashes of the local files it inspects.
-It rejects dirty upstream checkouts, mismatched upstream commits, and existing
-output directories. Each run needs a new output directory.
-
-Kustomize must be on PATH. The initial run used v5.3.0; its version is recorded,
-not enforced. A snap-installed Kustomize may not see host `/tmp` paths, so keep
-the upstream checkout under your home directory.
-
-Outputs are `upstream.yaml` and `report.json`. The selected build path is
-`manifests/kustomize/base/installs/multi-user`, not the platform overlay: it
-includes API manifests without fetching the platform's external Argo resources.
-
-The report covers:
-
-- Environment settings, including ConfigMap-backed defaults and explicit overrides.
-- Local ClusterRole permissions and aggregation selectors, matched by name.
-- API, launcher, and driver image references, with exact upstream image proposals.
-- Upstream command/probes as evidence requiring review against Pebble behavior.
-- A complete resource identity inventory for the selected render, not a complete classification.
-
-Dynamic Python expressions are extracted with AST parsing, never executed.
-Only identical literal environment values are automatically marked represented.
-RBAC comparisons ignore set-like list order, but do not validate metadata labels
-or bindings. Missing Argo roles are unresolved, not silently excluded.
-
-This command compares one upstream version with a local charm, not old/new upstream versions. Differences
-are review items, not confirmed defects. It does not inspect upstream Go defaults,
-verify image digests or availability, or establish runtime equivalence. In 2.16,
-the Go launcher/driver defaults use `latest`; release overrides come from the
-rendered environment and are the image evidence collected here.
-
-### Rehearse A 2.15 To 2.16 KFP API Upgrade
-
-Treat the existing `track/2.15` charm as the starting point. Do not use the
-existing `track/2.16` implementation as an answer key or patch source. The
-updater never switches branches in the original KFP checkout.
-
-Prepare an independent, detached charm copy and a pinned old upstream checkout.
-From this project's root, after activating its virtual environment:
-
-```sh
-git clone --no-hardlinks --no-checkout ../kfp-operators runs/inputs/kfp-operators-2.15
-git -C runs/inputs/kfp-operators-2.15 checkout --detach 99334eebc5dd52624fc00d037b31bbf3654f13ba
-git clone --depth 1 --branch 2.15.0 https://github.com/kubeflow/pipelines.git runs/inputs/pipelines-2.15
-git -C runs/inputs/pipelines-2.15 rev-parse HEAD
-
-.tox/manifest-audit/bin/python src/manifest_audit.py upgrade-api \
-  --repo runs/inputs/kfp-operators-2.15 \
-  --baseline-upstream runs/inputs/pipelines-2.15 \
-  --baseline-commit 8fe8d7bdd88f027bde080f619762a0b3294796db \
-  --upstream ../pipelines-2.16 \
-  --upstream-commit e4ebca310f404dac306e16bc880de12bbbf63b95 \
-  --output runs/kfp-api-upgrade-2.15-to-2.16
-```
-
-Prepare `../pipelines-2.16` using the earlier clone command. These example charm
-and upstream commits are pinned observations, not moving branch heads. Verify
-tags against the recorded SHAs. Existing scratch/output directories are not
-overwritten; choose new paths for another run. Local `git clone --shared` copies
-can save space for disposable experiments, but depend on the source object store
-and are not portable archives.
-
-The command audits the **same local charm files** against both upstream versions,
-then compares the upstream evidence. It fails if the inspected local file hashes
-or commit differ between audits. It emits:
-
-- `baseline/`: old upstream render and audit of existing charm adaptations.
-- `target/`: target upstream render and audit against the unchanged old charm.
-- `report.json`: newly changed API fields, all changed resource objects in the selected build, provenance, and blocked validation state.
-- `summary.md`: compact human review queue, without full YAML payloads.
-- `upstream-changes.md`: upstream-only resource changes with JSON-pointer field paths, before/after values, and explicit scope limits.
-
-Each resource delta in `report.json` also contains `fields`: add/remove/replace
-operations using JSON pointers. These are descriptive, not an executable JSON
-Patch; list indices refer to each input independently. Missing values are
-distinguished from explicit null. Arbitrary lists retain order. Human-readable
-field values are shortened after 600 characters; full values remain in JSON.
-
-Unchanged differences are retained in the child reports, not described as newly
-introduced work. Every resource delta remains unresolved: a matching field does
-not establish that its whole Deployment, ConfigMap, or RBAC object is covered.
-Generated resource names may appear as removal/addition pairs. API-only mapping
-does not cover changes owned by other charms, and this base excludes external
-Argo resources. A failed run may leave partial evidence directories, but no final
-upgrade report; use a new output path after correcting the failure.
-
-The first experiment found 10 changed API fields and 17 changed resources.
-Examples include new `CLUSTER_DOMAIN` and pipeline security-context defaults,
-API/launcher/driver image changes, and an upstream storage hostname change from
-MinIO to SeaweedFS. That hostname is a review item, not an instruction to replace
-relation-derived storage settings. New public ConfigMap/RBAC resources and a
-removed NetworkPolicy also require explicit ownership/security review.
-
-No patching, image verification, charm tests, or integration runs are performed
-by this command. Approval remains blocked; the next stage is explicit ownership
-mapping, reviewed patch proposals, and—after user authorization—implementation
-in the target repository's upgrade branch.
-
 ## Image Policy
 
 The workload image is a user decision on every run. The skill presents the
 exact upstream image from the target render, any published Canonical rock for
 the target version, and any in-progress rock image, with evidence and a
 recommendation (see `references/domain-rules.md`). The current image is
-baseline evidence only. The KFP adapter's `image_policy: upstream` and
-`target_image` fields record the upstream option, not the decision.
+baseline evidence only.
 
 Switching between a rock and an upstream image can change entrypoints,
 executables, users, permissions and ports. Never mark a reference change as

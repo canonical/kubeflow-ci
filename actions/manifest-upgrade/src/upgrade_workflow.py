@@ -282,7 +282,7 @@ def new_state(
         },
         "commit_message": commit_message or f"feat: upgrade {component} to {new_version}",
         "charms": [],
-        "upstream": {"old": {}, "new": {}, "build_paths": [], "adapter": None},
+        "upstream": {"old": {}, "new": {}, "build_paths": []},
         "authorization": {"granted": False},
         "allowlist": [],
         "preexisting_changes": [],

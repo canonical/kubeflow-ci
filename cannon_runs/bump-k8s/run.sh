@@ -1,41 +1,60 @@
 #!/usr/bin/env bash
 #
-# Signed replacement for script.sh (git-xargs can't sign commits, see
-# https://github.com/gruntwork-io/git-xargs/issues/93).
+# Open PRs bumping the Kubernetes version used in CI across the repos in repos.txt, with signed
+# commits (git-xargs can't sign them, see https://github.com/gruntwork-io/git-xargs/issues/93).
 #
-# For each repo in repos.txt: clone it, run main.sh, and if anything changed, create a
-# GPG-signed commit on $BRANCH, push it and open a PR. Needs `git` set up to sign commits
-# (user.signingkey) and `gh` authenticated.
+# For each repo: clone it, run main.sh, and if anything changed, create a GPG-signed commit on
+# the branch, push it and open a PR. Needs `git` set up to sign commits (user.signingkey) and
+# `gh` authenticated.
 #
 # Usage:
-#   ./run.sh             # open the PRs
-#   ./run.sh --dry-run   # make the signed commits locally and print the diffs, push nothing
+#   ./run.sh --to 1.37 --ref canonical/bundle-kubeflow#1234 [--branch NAME] [--repos FILE] [--dry-run]
 #
-# Env overrides: REPOS (repo list file), SECONDS_BETWEEN_PRS (default 5).
+#   --to       target Kubernetes version, e.g. 1.37
+#   --ref      issue referenced in the commit message and PR description
+#   --branch   branch to create in each repo (default: bump-k8s-<to>)
+#   --repos    file with one owner/repo per line (default: repos.txt next to this script)
+#   --dry-run  make the signed commits locally and print the diffs, push nothing
+#
+# Env: SECONDS_BETWEEN_PRS (default 5)
 set -euo pipefail
 
 SCRIPTPATH="$(cd -- "$(dirname "$0")" >/dev/null 2>&1 && pwd -P)"
-REPOS="${REPOS:-$SCRIPTPATH/repos.txt}"
 SECONDS_BETWEEN_PRS="${SECONDS_BETWEEN_PRS:-5}"
 
-BRANCH="kf-9285-bump-k8s-1.36"
-COMMIT_MESSAGE="ci: bump k8s to 1.36
-
-Ref canonical/bundle-kubeflow#1476"
-PR_TITLE="ci: bump k8s to 1.36"
-PR_BODY="Bump the Kubernetes version used in CI to 1.36:
-* Canonical K8s (concierge): \`1.36-classic/stable\`
-* MicroK8s: \`1.36-strict/stable\` / \`1.36/stable\`
-
-Ref canonical/bundle-kubeflow#1476"
-
-DRY_RUN=false
-if [[ "${1:-}" == "--dry-run" ]]; then
-  DRY_RUN=true
-elif [[ $# -gt 0 ]]; then
-  echo "Usage: $0 [--dry-run]" >&2
+usage() {
+  sed -n 's/^# \{0,1\}//; /^Usage:/,/^Env:/p' "$0" >&2
   exit 2
+}
+
+K8S_TO=""
+REF=""
+BRANCH=""
+REPOS="$SCRIPTPATH/repos.txt"
+DRY_RUN=false
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --to) K8S_TO="${2:-}"; shift 2 ;;
+    --ref) REF="${2:-}"; shift 2 ;;
+    --branch) BRANCH="${2:-}"; shift 2 ;;
+    --repos) REPOS="${2:-}"; shift 2 ;;
+    --dry-run) DRY_RUN=true; shift ;;
+    *) usage ;;
+  esac
+done
+if [[ ! "$K8S_TO" =~ ^1\.[0-9]+$ || -z "$REF" ]]; then
+  usage
 fi
+BRANCH="${BRANCH:-bump-k8s-$K8S_TO}"
+export K8S_TO
+
+COMMIT_MESSAGE="ci: bump k8s to $K8S_TO
+
+Ref $REF"
+PR_TITLE="ci: bump k8s to $K8S_TO"
+PR_BODY="Bump the Kubernetes version used in CI to $K8S_TO.
+
+Ref $REF"
 
 WORKDIR="$(mktemp -d)"
 trap 'rm -rf "$WORKDIR"' EXIT

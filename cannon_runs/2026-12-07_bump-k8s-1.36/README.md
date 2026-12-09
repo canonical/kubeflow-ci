@@ -24,23 +24,16 @@ nothing.
 
 # Execution details
 
-This is a batch update to our repos completed using [git-xargs](https://github.com/gruntwork-io/git-xargs).
-Execution was completed using the command in `script.sh`. Set `GITHUB_OAUTH_TOKEN` (e.g. to
-`$(gh auth token)`) before running it, and run it first with `--dry-run`.
+Run it with `run.sh`. Try `./run.sh --dry-run` first: it makes the signed commits locally and prints
+the diffs without pushing anything. For each repo in `repos.txt`, it clones the repo, runs `main.sh`,
+and if anything changed it makes a GPG-signed commit on the branch, pushes it and opens a PR with
+`gh`. Repos with no changes are skipped, and it prints a summary at the end. You need `git` set up
+to sign commits (`user.signingkey`) and `gh` logged in.
 
-`git-xargs` executes the script you provide to modify one or more repos. It:
-* pulls each repo
-* executes the provided script in the root dir of each repo
-* creates PRs for each change
-* tries to handle rate limiting issues from GitHub
+`run.sh` replaces [git-xargs](https://github.com/gruntwork-io/git-xargs), which the earlier cannon
+runs use, because our repos require verified commits and `git-xargs` can't sign them
+([gruntwork-io/git-xargs#93](https://github.com/gruntwork-io/git-xargs/issues/93)). A script that
+makes its own commit doesn't help either: `git-xargs` then sees no changes and skips the repo.
 
-## Signing the commits
-`git-xargs` creates unsigned commits, but our repos require verified commits. After the run,
-re-sign each PR's commit and force-push it, for example:
-
-```bash
-git clone --depth 2 --branch kf-9285-bump-k8s-1.36 https://github.com/canonical/<repo>.git
-cd <repo>
-git commit --amend --no-edit -S
-git push --force-with-lease origin HEAD
-```
+`script.sh` is the `git-xargs` command this run was actually executed with. Its commits were then
+re-signed and force-pushed by hand, which made every PR's CI run twice. `run.sh` avoids that.

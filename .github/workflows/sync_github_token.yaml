@@ -17,6 +17,7 @@ jobs:
             ^GH_TOKEN$
             ^GH_USER_EMAIL$
           repositories: |
+            ^canonical/charmed-kubeflow-chisme
             ^canonical/katib-rocks
             ^canonical/pipelines-rocks
             ^canonical/kserve-rocks
@@ -61,6 +62,7 @@ jobs:
             ^canonical/minio-rock$
             ^canonical/mlflow-operator$
             ^canonical/mlmd-operator$
+            ^canonical/ngc-integrator-operator$
             ^canonical/notebook-operators$
             ^canonical/oidc-gatekeeper-operator$
             ^canonical/pvcviewer-operator$

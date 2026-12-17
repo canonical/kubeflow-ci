@@ -104,6 +104,192 @@ def approval_status(changes, checks):
     return "ELIGIBLE_FOR_HUMAN_REVIEW" if accounted and passed else "BLOCKED"
 
 
+SIDES = ("old_upstream", "new_upstream", "old_charm", "final_charm")
+COMPARISONS = {
+    "upstream_change": ("old_upstream", "new_upstream"),
+    "charm_change": ("old_charm", "final_charm"),
+    "final_discrepancy": ("final_charm", "new_upstream"),
+}
+RBAC_KINDS = {"Role", "ClusterRole"}
+RBAC_LIST_FIELDS = {
+    "apiGroups",
+    "resources",
+    "verbs",
+    "resourceNames",
+    "nonResourceURLs",
+}
+
+
+def _identity(value):
+    if (
+        not isinstance(value, list)
+        or len(value) != 4
+        or any(not isinstance(part, str) for part in value)
+        or not all(value[index] for index in (0, 1, 3))
+    ):
+        raise ValueError("Resource identity must be [apiVersion, kind, namespace, name]")
+    return tuple(value)
+
+
+def _mapping_entries(document):
+    if not isinstance(document, dict) or set(document) != {"mappings"}:
+        raise ValueError("Mapping document must contain only a mappings list")
+    mappings = document["mappings"]
+    if not isinstance(mappings, list):
+        raise ValueError("mappings must be a list")
+    ids = set()
+    parsed = []
+    for entry in mappings:
+        if not isinstance(entry, dict) or set(entry) - {
+            "id",
+            "evidence",
+            "implementation",
+            *SIDES,
+        }:
+            raise ValueError("Invalid mapping entry or unknown mapping field")
+        name = entry.get("id")
+        evidence = entry.get("evidence")
+        if not isinstance(name, str) or not name.strip() or name in ids:
+            raise ValueError("Mapping ids must be unique nonempty strings")
+        if (
+            not isinstance(evidence, list)
+            or not evidence
+            or any(not isinstance(item, str) or not item.strip() for item in evidence)
+        ):
+            raise ValueError(f"Mapping {name}: evidence must be a nonempty string list")
+        implementation = entry.get("implementation", [])
+        if not isinstance(implementation, list) or any(
+            not isinstance(item, str) or not item.strip() for item in implementation
+        ):
+            raise ValueError(f"Mapping {name}: implementation must be a string list")
+        item = {"id": name, "evidence": evidence, "implementation": implementation}
+        ids.add(name)
+        for side in SIDES:
+            identities = entry.get(side)
+            if not isinstance(identities, list):
+                raise ValueError(f"Mapping {name}: {side} must be a list")
+            item[side] = [_identity(identity) for identity in identities]
+            if len(set(item[side])) != len(item[side]):
+                raise ValueError(f"Mapping {name}: duplicate identity in {side}")
+        parsed.append(item)
+    return parsed
+
+
+def _rbac_rules(resource):
+    rules = resource.get("rules", [])
+    if not isinstance(rules, list):
+        raise ValueError("RBAC rules must be a list")
+    normalized = {}
+    for rule in rules:
+        if not isinstance(rule, dict):
+            raise ValueError("RBAC rules must contain mappings")
+        rule = dict(rule)
+        for key in RBAC_LIST_FIELDS & rule.keys():
+            value = rule[key]
+            if not isinstance(value, list) or any(not isinstance(part, str) for part in value):
+                raise ValueError(f"RBAC {key} must be a list of strings")
+            rule[key] = sorted(set(value))
+        normalized[json.dumps(rule, sort_keys=True)] = rule
+    return normalized
+
+
+def _rbac_difference(before, after):
+    old_rules = _rbac_rules(before)
+    new_rules = _rbac_rules(after)
+    return {
+        "removed_rules": [old_rules[key] for key in sorted(old_rules.keys() - new_rules.keys())],
+        "added_rules": [new_rules[key] for key in sorted(new_rules.keys() - old_rules.keys())],
+    }
+
+
+def reconcile(inputs, mapping_document):
+    """Produce evidence for explicit mappings, without deciding equivalence."""
+    if set(inputs) != set(SIDES):
+        raise ValueError("All four manifest inputs are required")
+    inventories = {side: resource_inventory(inputs[side]) for side in SIDES}
+    mappings = _mapping_entries(mapping_document)
+    owners = {side: {} for side in SIDES}
+    for mapping in mappings:
+        for side in SIDES:
+            for identity in mapping[side]:
+                owners[side].setdefault(identity, []).append(mapping["id"])
+
+    gaps = []
+    for side in SIDES:
+        if not inventories[side]:
+            gaps.append({"type": "empty_inventory", "side": side})
+        for identity in sorted(inventories[side].keys() - owners[side].keys()):
+            gaps.append({"type": "unmapped", "side": side, "identity": list(identity)})
+        for identity, names in sorted(owners[side].items()):
+            if len(names) > 1:
+                gaps.append(
+                    {
+                        "type": "ambiguous",
+                        "side": side,
+                        "identity": list(identity),
+                        "mappings": names,
+                    }
+                )
+            if identity not in inventories[side]:
+                gaps.append(
+                    {
+                        "type": "missing",
+                        "side": side,
+                        "identity": list(identity),
+                        "mappings": names,
+                    }
+                )
+
+    results = []
+    for mapping in mappings:
+        result = {
+            "id": mapping["id"],
+            "evidence": mapping["evidence"],
+            "implementation": mapping["implementation"],
+            "resources": {side: [list(identity) for identity in mapping[side]] for side in SIDES},
+            "comparisons": {},
+        }
+        for comparison, (left, right) in COMPARISONS.items():
+            left_ids, right_ids = mapping[left], mapping[right]
+            if len(left_ids) != 1 or len(right_ids) != 1:
+                gaps.append(
+                    {
+                        "type": "not_one_to_one",
+                        "mapping": mapping["id"],
+                        "comparison": comparison,
+                        "counts": {left: len(left_ids), right: len(right_ids)},
+                    }
+                )
+                continue
+            left_id, right_id = left_ids[0], right_ids[0]
+            if (
+                left_id not in inventories[left]
+                or right_id not in inventories[right]
+                or len(owners[left][left_id]) != 1
+                or len(owners[right][right_id]) != 1
+            ):
+                continue
+            before, after = inventories[left][left_id], inventories[right][right_id]
+            compared = {
+                "fields": field_changes(before, after),
+                "disposition": "unresolved",
+            }
+            if before["kind"] in RBAC_KINDS and after["kind"] in RBAC_KINDS:
+                compared["rbac"] = _rbac_difference(before, after)
+            result["comparisons"][comparison] = compared
+        results.append(result)
+    return {
+        "schema_version": 1,
+        "inputs": {side: hashlib.sha256(inputs[side].encode()).hexdigest() for side in SIDES},
+        "raw_diffs": {
+            name: compare_resources(inputs[left], inputs[right])
+            for name, (left, right) in COMPARISONS.items()
+        },
+        "mappings": results,
+        "coverage_gaps": gaps,
+    }
+
+
 def main():
     """Compare two rendered manifest files."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -111,7 +297,16 @@ def main():
     diff = commands.add_parser("diff", help="Compare two rendered manifest files")
     diff.add_argument("old", type=Path)
     diff.add_argument("new", type=Path)
+    report = commands.add_parser("reconcile", help="Compare explicitly mapped resources")
+    for side in SIDES:
+        report.add_argument("--" + side.replace("_", "-"), type=Path, required=True)
+    report.add_argument("--mappings", type=Path, required=True)
     args = parser.parse_args()
+    if args.command == "reconcile":
+        inputs = {side: getattr(args, side).read_bytes().decode("utf-8") for side in SIDES}
+        mappings = yaml.safe_load(args.mappings.read_text())
+        print(json.dumps(reconcile(inputs, mappings), indent=2))
+        return
     old_bytes = args.old.read_bytes()
     new_bytes = args.new.read_bytes()
     changes = compare_resources(old_bytes.decode(), new_bytes.decode())

@@ -34,6 +34,8 @@ temporary image's default identity. If the final rock tag is unknown, ask; when
 the user approves a generic TODO, use wording such as
 `TODO: switch back to the Canonical rock when available` and report the exact
 tag as unresolved. If prior `uid`/`gid` values are unknown, ask.
+Inspect all relevant image references, including runtime templates as well as
+charm metadata, and put the reversal TODO beside each temporary reference.
 
 ## Image-Switch Risks And Juju Identity
 
@@ -59,3 +61,6 @@ manifest source comments, use exactly `# Source <tagged-version URL>` linking
 the exact upstream file, one comment per source, for example
 `# Source https://github.com/kubeflow/trainer/blob/v2.4.0/manifests/base/webhook/manifests.yaml`.
 Keep charm-specific adaptations in separate comments.
+When copying or updating upstream-derived source, inspect the source text and
+preserve applicable copyright and license notices. Parsed YAML does not retain
+comments and cannot establish that these notices survived.

@@ -156,6 +156,13 @@ The workflow is component-independent. For the component being upgraded:
 4. Separately compare the charm's current templates, configuration, images,
    environment, command/Pebble layer and RBAC with the **new** render, so
    existing drift is found even when the upstream object did not change.
+   Record explicit, evidence-backed resource mappings, including split or
+   renamed resources. Where old and final charm renders are available, use
+   `manifest_audit.py reconcile` as documented in the updater README; inspect
+   its raw diffs and supplemental RBAC view. Do not infer semantic equivalence
+   from matching identities, matching RBAC rules, or the absence of a diff.
+   Report unmapped, ambiguous, missing, one-to-many and unrenderable cases;
+   cite implementation files and relations when behavior is not in a render.
 5. **Always** read the upstream release notes (or tag compare/changelog) for
    every release between the old and new image versions. Summarize new or
    changed flags and defaults, removed behavior, API and Kubernetes support
@@ -273,6 +280,18 @@ integration pass. Record each command, result and counts in
 
 ### 7. Implement/review loop
 
+Reconcile old-to-new upstream changes, old-to-final charm changes, and final
+charm against new upstream. For each upstream field or behavior, record whether
+it was applied, already equivalent, intentionally different, or unresolved;
+cite the actual final fields or implementation and the upstream evidence. Review
+each mapping and coverage gap, including additions, removals and split
+resources; a comparison gap is not proof of a defect or equivalence. List
+pre-existing drift separately with evidence and a recommendation, without
+requiring an individual decision for every item. Do not apply it without user
+opt-in. Report remaining unaccounted differences and coverage gaps prominently
+in the review and final chat summary. This does not add an automatic PASS gate;
+existing review finding and approval rules remain in force.
+
 After each implementation round, give the reviewer the actual diff against the
 base, the fingerprint, evidence, decisions, allowlist and validation results.
 Record each round in `review.rounds`. Triage each finding:
@@ -345,6 +364,7 @@ Then present a summary in chat:
   checks the user reports (recorded in `manual_checks`); integration execution
   NOT_RUN.
 - Review rounds, findings and their resolution; review status.
+- Unaccounted differences and coverage gaps, including unrenderable behavior.
 - **Concerns**: risks, assumptions, inferences and anything you are unsure
   about, stated plainly with your recommendation.
 - Remaining blockers, follow-up work, and the draft PR title and body.

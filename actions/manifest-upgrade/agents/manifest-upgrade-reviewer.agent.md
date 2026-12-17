@@ -40,6 +40,16 @@ that component and distribution refs, image versions and build paths support
 the stated baseline; an image tag does not prove its build source. Distinguish
 component-only renders from distribution patches and unrelated resources.
 
+For patch review, reconcile old/new upstream, old/final charm and final
+charm/new upstream using explicit evidence-backed mappings. Verify each upstream
+field or behavior against actual final fields or implementation as applied,
+already equivalent, intentionally different, or unresolved. Inspect raw diffs
+alongside the supplemental RBAC rule view. Report unmapped, ambiguous, split,
+missing or unrenderable cases and implementation evidence for Python/relations;
+do not infer equivalence. List pre-existing drift separately with evidence and
+a recommendation. Coverage gaps and discrepancies are not by themselves a
+new automatic PASS gate; apply the existing finding and review rules.
+
 Verify the image matches the user's decision with an exact, evidenced
 reference (no guessed tags or registries). Flag resources also shipped by other
 charms that lack a "must release together" note, pre-existing drift applied
@@ -58,6 +68,10 @@ resources are unchanged; distinguish drift from upstream deltas. Verify scope,
 bindings, API groups and cross-namespace needs before accepting permission
 removal. Check ConfigMap serialization and parser behavior, and that template
 provenance uses `# Source <URL>` comments for exact pinned files.
+Inspect source text, not just parsed YAML, for retained applicable upstream
+copyright and license notices and temporary-image TODOs at each relevant image
+reference. Check that authorization tests assert the intended effective access
+after role and binding changes, including any independently granted access.
 
 Check that validation includes passing unit tests and successful integration
 test collection for every variant, with exact commands. Flag tests that lock in
@@ -67,7 +81,8 @@ Changes, Needs reviewer attention, Testing). Flag overstated testing, omitted
 risks, missing reviewer-attention items, a missing "Integration tests pass in
 CI — required before approval" item, and workflow internals that do not belong
 in the PR (SHAs, fingerprints, commands, review rounds, mocked or stale test
-results, "not recorded" gaps).
+results, "not recorded" gaps). Verify skips explain both why and when they can
+be re-enabled; do not treat test collection as execution.
 
 ## Response
 

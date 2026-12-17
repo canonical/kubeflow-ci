@@ -53,6 +53,10 @@ input is missing, request it from the main session.
 - For temporary image, command or identity choices, document known prior values
   and the reversal condition. Cite exact pinned upstream files in
   `# Source <URL>` template comments when adding or updating them.
+- Preserve applicable upstream copyright and license notices when copying or
+  updating source. Place temporary-image TODOs beside each relevant image
+  reference. Update affected authorization-test expectations using effective
+  role and binding permissions, not just an individual rule.
 - Add focused behavioral tests rather than tests that freeze entire manifests.
   Check whether test helpers require metadata fields that may be absent. Skip
   tests only with explicit user authorization, a reason and a re-enable

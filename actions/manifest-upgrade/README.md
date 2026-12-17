@@ -115,6 +115,54 @@ Every changed object starts unresolved. Inputs must be rendered YAML, not Jinja.
 The skill then compares the charm's current templates, configuration, images,
 command/Pebble layer and RBAC with the new render to find pre-existing drift.
 
+## Reconcile Mapped Resources
+
+When old and final charm renders are available, provide four YAML inputs and a
+mapping file. Mappings are explicit evidence supplied by the investigator, not
+automatic matches. Each identity is `[apiVersion, kind, namespace, name]`;
+use an empty namespace for cluster-scoped resources. For example:
+
+```yaml
+mappings:
+  - id: trainer-view
+    evidence:
+      - upstream platform render and charm RBAC template
+    implementation:
+      - src/charm.py applies the template
+    old_upstream: [[rbac.authorization.k8s.io/v1, ClusterRole, "", trainer-view]]
+    new_upstream: [[rbac.authorization.k8s.io/v1, ClusterRole, "", trainer-view]]
+    old_charm: [[rbac.authorization.k8s.io/v1, ClusterRole, "", trainer-view]]
+    final_charm: [[rbac.authorization.k8s.io/v1, ClusterRole, "", trainer-view]]
+```
+
+```sh
+.tox/manifest-audit/bin/python src/manifest_audit.py reconcile \
+  --old-upstream runs/<run>/old-upstream.yaml \
+  --new-upstream runs/<run>/new-upstream.yaml \
+  --old-charm runs/<run>/old-charm.yaml \
+  --final-charm runs/<run>/final-charm.yaml \
+  --mappings runs/<run>/mappings.yaml > runs/<run>/reconciliation.json
+```
+
+All four side lists are required. Use multiple identities for a split mapping
+or an empty list for behavior that is absent or not renderable; record the
+reason and source paths in `evidence` and `implementation`. If an entire
+render is unavailable, an empty file can stand in for it, but the report marks
+the empty inventory as a coverage gap, not an empty deployment.
+
+The report includes the three unmodified identity-based raw diffs, field
+comparisons for unambiguous one-to-one mappings, input hashes, and coverage
+gaps for unmapped, missing, ambiguous, empty or non-one-to-one cases.
+One-to-many mappings and Python/relation behavior require manual
+reconciliation; they are not silently equated. Each mapped comparison starts
+unresolved. For Role and ClusterRole pairs, a supplemental rule view ignores
+rule order and order within RBAC string-list fields while preserving their
+constraints and all other rule fields. It does not evaluate bindings, combine
+rules, or prove wildcard or effective-access equivalence; the raw diff remains
+available. Manually classify upstream changes against the final implementation,
+and report pre-existing drift separately. The report does not modify inputs or
+change the existing review and approval gates.
+
 ## Image Policy
 
 The workload image is a user decision on every run. The skill presents the

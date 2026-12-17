@@ -26,6 +26,11 @@ answer key. Do not run commands, edit files, approve, or delegate.
 - Inventory every resource delta by its full identity and every charm-drift finding
   by category/name. Keep field paths in references. For an added/removed resource,
   inspect the whole resource, not only its first field.
+- Establish explicit mappings using source evidence, including one-to-many
+  mappings and behavior implemented in Python or relations. Flag unmapped,
+  ambiguous, missing and unrenderable owned resources; never infer equivalence
+  merely from names or a report's missing differences. Plan reconciliation of
+  old/new upstream, old/final charm and final charm/new upstream.
 - Identify resources the target charm shares with other charms (for example
   CRDs or cluster-scoped RBAC applied by another Charmed Kubeflow charm) from
   the evidence the main session supplies; mark them "must release together".
@@ -94,6 +99,10 @@ the user to review this whole analysis.
    include identity, changed paths, owner, disposition, local file/symbol,
    source evidence, rationale, and unresolved questions. Allowed dispositions:
    apply, already-represented, exclude-with-reason, needs-human-decision.
+   Include specific field/behavior evidence and conspicuous coverage gaps;
+   report drift separately with a recommendation, not a mandatory per-item
+   user decision. After implementation, verify actual final fields/behavior
+   as applied, already equivalent, intentionally different, or unresolved.
 4. **Proposed Edits**: minimal change descriptions or unapplied patch snippets,
    grouped by file. Include the image change for the recommended option and related
    command/probe changes. No file is actually changed.
